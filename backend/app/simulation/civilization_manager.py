@@ -27,11 +27,20 @@ class CivilizationManager:
         self,
         world_id: str,
         req: CivilizationCreateRequest,
+        *,
+        nearby_resources: dict[str, float] | None = None,
     ) -> Civilization:
         k_score = compute_kardashev_score(req.initial_energy_watts)
+        civ_name = req.name.strip()
+        settlement = (req.settlement_name or f"{civ_name} Prime").strip()
+
         civ = Civilization(
             world_id=world_id,
-            name=req.name.strip(),
+            name=civ_name,
+            settlement_name=settlement,
+            spawn_x=req.spawn_x,
+            spawn_y=req.spawn_y,
+            nearby_resources=nearby_resources or {},
             ai_provider=req.ai_provider,
             tech_level=1,
             kardashev_score=k_score,
@@ -43,6 +52,7 @@ class CivilizationManager:
             ),
             resources=Resources(
                 food=req.initial_food,
+                water=req.initial_water,
                 materials=req.initial_materials,
                 knowledge=5.0,
                 energy_output_watts=req.initial_energy_watts,
@@ -90,6 +100,8 @@ class CivilizationManager:
         civ: Civilization,
         proposed_decision: AgentDecision,
         rng: random.Random,
+        *,
+        rainfall_multiplier: float = 1.0,
     ) -> CivilizationTickLog:
         """Mutate a civilization copy for one tick and return its immutable log entry."""
         if not civ.is_alive:
@@ -114,10 +126,14 @@ class CivilizationManager:
         # Baseline sustenance and passive yields.
         food_consumption = max(5.0, civ.population.total * 0.04)
         base_food_yield = max(8.0, civ.population.total * 0.032) * weather_factor
+        water_consumption = max(4.0, civ.population.total * 0.03)
+        nearby_fw = civ.nearby_resources.get("freshwater", 60.0)
+        base_water_yield = max(6.0, min(120.0, nearby_fw * 0.18)) * rainfall_multiplier
         base_material_yield = max(4.0, civ.population.total * 0.015) * tech_multiplier * weather_factor
         base_knowledge_yield = 2.0 * tech_multiplier
 
         food_delta = base_food_yield - food_consumption
+        water_delta = base_water_yield - water_consumption
         materials_delta = base_material_yield
         knowledge_delta = base_knowledge_yield
         energy_growth_factor = 1.02 + 0.01 * civ.tech_level
@@ -125,6 +141,7 @@ class CivilizationManager:
 
         if action == AgentAction.GATHER_FOOD:
             food_delta += 35.0 * intensity * tech_multiplier * weather_factor
+            water_delta += 12.0 * intensity * rainfall_multiplier
             materials_delta += 4.0 * intensity
         elif action == AgentAction.HARVEST_ENERGY:
             materials_delta -= 8.0 * intensity
@@ -139,10 +156,12 @@ class CivilizationManager:
             energy_growth_factor += 0.08 * intensity
         elif action == AgentAction.CONSERVE:
             food_delta += 18.0 * intensity
+            water_delta += 16.0 * intensity
             materials_delta += 10.0 * intensity
             civ.population.health = min(1.0, round(civ.population.health + 0.04 * intensity, 4))
 
         civ.resources.food = round(max(0.0, civ.resources.food + food_delta), 2)
+        civ.resources.water = round(max(0.0, civ.resources.water + water_delta), 2)
         civ.resources.materials = round(max(0.0, civ.resources.materials + materials_delta), 2)
         civ.resources.knowledge = round(max(0.0, civ.resources.knowledge + knowledge_delta), 2)
         civ.resources.energy_output_watts = float(

@@ -49,6 +49,10 @@ class Civilization(BaseModel):
     id: str = Field(default_factory=lambda: uuid4().hex[:12])
     world_id: str
     name: str = Field(min_length=1, max_length=80)
+    settlement_name: str | None = Field(default=None, max_length=80)
+    spawn_x: int | None = Field(default=None, ge=0)
+    spawn_y: int | None = Field(default=None, ge=0)
+    nearby_resources: dict[str, float] = Field(default_factory=dict)
     is_alive: bool = True
     era: Era = Era.STONE_AGE
     tech_level: int = Field(default=1, ge=0)
@@ -64,8 +68,12 @@ class CivilizationCreateRequest(BaseModel):
     """Payload to spawn a new civilization inside an existing world."""
 
     name: str = Field(min_length=1, max_length=80)
+    settlement_name: str | None = Field(default=None, max_length=80)
     ai_provider: str = Field(default="rule_based", max_length=64)
-    initial_population: int = Field(default=500, ge=10, le=100_000_000)
+    initial_population: int = Field(default=100, ge=10, le=100_000_000)
     initial_food: float = Field(default=120.0, ge=10.0)
+    initial_water: float = Field(default=120.0, ge=10.0)
     initial_materials: float = Field(default=80.0, ge=0.0)
     initial_energy_watts: float = Field(default=1.0e8, gt=0.0)
+    spawn_x: int | None = Field(default=None, ge=0)
+    spawn_y: int | None = Field(default=None, ge=0)

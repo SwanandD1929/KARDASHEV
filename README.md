@@ -4,7 +4,7 @@
 
 > *"From the first spark of intelligence to the mastery of the cosmos."*
 
-> **Status:** Early-stage experimental project (Milestone 1: Project Foundation)
+> **Status:** Early-stage experimental project (Milestone 2: The World Engine)
 
 ---
 
@@ -25,16 +25,24 @@ Inspired by the **Kardashev Scale**, the developer acts as an external observer 
    where $P$ is total harnessed power output in Watts ($10^{16}\text{ W} \rightarrow K = 1.0$, $10^{26}\text{ W} \rightarrow K = 2.0$, $10^{36}\text{ W} \rightarrow K = 3.0$).
 4. **Deterministic Worlds:** Given the same initial configuration and random seed, every tick reproduces identical population, resource, energy, and historical state changes.
 
-## Current Milestone (Implemented)
+## Completed Milestones
 
+### Milestone 1 — Project Foundation
 - [x] Modular project architecture (`backend/`, `frontend/`, `docs/`)
 - [x] World, civilization, resource, population, and tick-history Pydantic data models
 - [x] Deterministic core simulation engine with Sagan Kardashev calculation & era progression
 - [x] Provider-independent agent interface (`AgentProvider`) with a deterministic rule-based baseline
-- [x] SQLite persistence layer for worlds, civilizations, and historical tick records
-- [x] FastAPI REST API (`/api/v1`) with health check, world CRUD, simulation stepping, and history endpoints
-- [x] React + TypeScript + Vite observability dashboard
-- [x] Automated Pytest suite covering simulation determinism, validation, persistence, and API endpoints
+- [x] SQLite persistence layer and FastAPI REST API (`/api/v1`)
+- [x] React + TypeScript + Vite dashboard & automated Pytest suite
+
+### Milestone 2 — The World Engine
+- [x] Deterministic procedural world generator (`world_generator.py`) with multi-octave value noise, continents, oceans, lakes, rivers, elevation, temperature, rainfall, and climate zones
+- [x] Geographically correlated resource deposits (`wood`, `stone`, `iron`, `copper`, `coal`, `freshwater`, `fertile_land`) with availability and regeneration rates
+- [x] Environmental system (`environment.py`) with seasonal shifts, climate summaries, and validated natural disaster events
+- [x] Simulation clock with ticks, years, seasons, pause/resume, configurable playback speed, and deterministic reset
+- [x] Fair, spatially separated civilization spawner (default: 4 civilizations, 100 inhabitants each, initial food/water, settlements, nearby resources)
+- [x] New API endpoints (`/worlds/generate`, `/worlds/{id}/map`, `/worlds/{id}/tiles`, `/worlds/{id}/environment`, `/worlds/{id}/clock`, `/worlds/{id}/reset`)
+- [x] Interactive 2D world map canvas with terrain/resource/elevation/temperature/rainfall/climate overlays, legend, tile inspector, and playback controls
 
 ## Planned Features & Roadmap
 
