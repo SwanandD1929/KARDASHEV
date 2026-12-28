@@ -1,0 +1,1 @@
+"""KARDASHEV backend application package."""

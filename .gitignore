@@ -4,6 +4,7 @@
 !.env.example
 *.pem
 *.key
+*.secret
 
 # OS files
 Thumbs.db
@@ -25,11 +26,33 @@ temp/
 *.tmp
 *.bak
 
-# Dependencies & build outputs
-node_modules/
-dist/
-build/
+# Python
 __pycache__/
 *.py[cod]
+*$py.class
+*.egg-info/
 .venv/
 venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# SQLite generated databases
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+data/
+
+# Node.js & Frontend
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+dist/
+build/
+.vite/
+*.tsbuildinfo
