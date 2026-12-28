@@ -1,7 +1,9 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
+import { CivilizationOverview } from "./components/CivilizationOverview";
 import { MapOverlay, WorldMapCanvas } from "./components/WorldMapCanvas";
 import type {
+  CivilizationEvent,
   TickSnapshot,
   Tile,
   WorldMap,
@@ -26,6 +28,7 @@ export default function App() {
   const [selectedTile, setSelectedTile] = useState<Tile | null>(null);
   const [overlay, setOverlay] = useState<MapOverlay>("terrain");
   const [history, setHistory] = useState<TickSnapshot[]>([]);
+  const [civEvents, setCivEvents] = useState<CivilizationEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -41,14 +44,16 @@ export default function App() {
   const [speed, setSpeed] = useState(1.0);
 
   const refreshWorld = useCallback(async (worldId: string) => {
-    const [world, ticks, mapData] = await Promise.all([
+    const [world, ticks, mapData, eventsData] = await Promise.all([
       api.getWorld(worldId),
       api.getHistory(worldId, 15),
       api.getWorldMap(worldId).catch(() => null),
+      api.getEvents(worldId, 30).catch(() => []),
     ]);
     setSelectedWorld(world);
     setHistory(ticks);
     setWorldMap(mapData);
+    setCivEvents(eventsData);
     setSpeed(world.clock.speed_ticks_per_sec);
     setIsRunning(!world.clock.paused);
     if (mapData && mapData.tiles.length > 0) {
@@ -90,13 +95,15 @@ export default function App() {
       try {
         const res = await api.stepWorld(selectedWorld.id, ticks);
         setSelectedWorld(res.world);
-        const [list, latestHistory, mapData] = await Promise.all([
+        const [list, latestHistory, mapData, latestEvents] = await Promise.all([
           api.listWorlds(),
           api.getHistory(selectedWorld.id, 15),
           api.getWorldMap(selectedWorld.id).catch(() => null),
+          api.getEvents(selectedWorld.id, 30).catch(() => []),
         ]);
         setWorlds(list);
         setHistory(latestHistory);
+        setCivEvents(latestEvents);
         if (mapData) {
           setWorldMap(mapData);
           if (selectedTile) {
@@ -240,6 +247,7 @@ export default function App() {
         setWorldMap(null);
         setSelectedTile(null);
         setHistory([]);
+        setCivEvents([]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete world.");
@@ -254,7 +262,7 @@ export default function App() {
         <div>
           <h1>KARDASHEV</h1>
           <p className="subtitle">
-            Artificial Civilization Evolution Simulator &mdash; Milestone 2: The World Engine
+            Artificial Civilization Evolution Simulator &mdash; Milestone 3: Survival &amp; Economy
           </p>
         </div>
         <div className="badge">
@@ -547,11 +555,11 @@ export default function App() {
                 )}
               </section>
 
-              {/* Civilizations Table */}
+              {/* Civilization Overview Cards (Survival & Economy) */}
               <section className="panel">
-                <div className="header" style={{ marginBottom: 10 }}>
+                <div className="header" style={{ marginBottom: 12 }}>
                   <h2 style={{ marginBottom: 0 }}>
-                    Civilizations ({selectedWorld.civilizations.length})
+                    Civilization Overview ({selectedWorld.civilizations.length})
                   </h2>
                   <form className="form-row" onSubmit={handleAddCiv}>
                     <input
@@ -565,82 +573,28 @@ export default function App() {
                     </button>
                   </form>
                 </div>
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Name</th>
-                        <th>Settlement</th>
-                        <th>Location</th>
-                        <th>Pop</th>
-                        <th>Food</th>
-                        <th>Water</th>
-                        <th>Era</th>
-                        <th>K-Score</th>
-                        <th>Nearby Key Resources</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedWorld.civilizations.map((civ) => (
-                        <tr key={civ.id}>
-                          <td>
-                            <strong>{civ.name}</strong>
-                          </td>
-                          <td>{civ.settlement_name ?? "—"}</td>
-                          <td>
-                            {civ.spawn_x !== null && civ.spawn_y !== null
-                              ? `(${civ.spawn_x}, ${civ.spawn_y})`
-                              : "—"}
-                          </td>
-                          <td>{civ.population.total.toLocaleString()}</td>
-                          <td>{civ.resources.food.toFixed(1)}</td>
-                          <td>{civ.resources.water.toFixed(1)}</td>
-                          <td>{civ.era}</td>
-                          <td>{civ.kardashev_score.toFixed(4)}</td>
-                          <td style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
-                            W:{Math.round(civ.nearby_resources.wood ?? 0)} S:
-                            {Math.round(civ.nearby_resources.stone ?? 0)} FW:
-                            {Math.round(civ.nearby_resources.freshwater ?? 0)} F:
-                            {Math.round(civ.nearby_resources.fertile_land ?? 0)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <CivilizationOverview civilizations={selectedWorld.civilizations} />
               </section>
 
-              {/* Environment & History */}
+              {/* Civilization Event Feed & Tick History */}
               <div className="two-col">
                 <section className="panel">
-                  <h2>World Resources &amp; Climate</h2>
-                  {selectedWorld.map_metadata && (
-                    <div className="metrics-row" style={{ marginBottom: 14 }}>
-                      {Object.entries(selectedWorld.map_metadata.resource_totals).map(
-                        ([resName, total]) => (
-                          <div key={resName} className="metric-card">
-                            <div className="metric-label">
-                              {resName.replace("_", " ")}
-                            </div>
-                            <div className="metric-value" style={{ fontSize: "1.02rem" }}>
-                              {Math.round(total).toLocaleString()}
-                            </div>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  )}
-                  <h2 style={{ marginTop: 8 }}>Recent Natural Disasters</h2>
+                  <h2>Civilization Event Feed</h2>
                   <div className="history-list">
-                    {selectedWorld.environment.recent_disasters.length === 0 ? (
-                      <p className="empty-state">No natural disasters recorded yet.</p>
+                    {civEvents.length === 0 ? (
+                      <p className="empty-state">
+                        No civilization events recorded yet. Advance simulation time to observe survival decisions.
+                      </p>
                     ) : (
-                      selectedWorld.environment.recent_disasters.map((d) => (
-                        <div key={d.id} className="history-entry">
+                      civEvents.map((ev) => (
+                        <div
+                          key={ev.id}
+                          className={`history-entry ev-${ev.severity}`}
+                        >
                           <div className="history-head">
-                            {d.disaster_type} &middot; Tick {d.tick} ({d.season})
+                            {ev.civilization_name} &middot; {ev.event_type.replace(/_/g, " ")} (T{ev.tick}, {ev.season})
                           </div>
-                          <div className="history-event">{d.effects_summary}</div>
+                          <div className="history-event">{ev.message}</div>
                         </div>
                       ))
                     )}
@@ -664,8 +618,8 @@ export default function App() {
                             <div key={ev.civilization_id} className="history-event">
                               <strong>{ev.civilization_name}</strong>:{" "}
                               <code>{ev.executed_action}</code> (pop{" "}
-                              {ev.population_after.toLocaleString()}, K=
-                              {ev.kardashev_score_after.toFixed(4)})
+                              {ev.population_after.toLocaleString()}, stab{" "}
+                              {Math.round((ev.stability_after ?? 0) * 100)}%, {ev.survival_status_after})
                             </div>
                           ))}
                           {snap.disasters.map((d) => (
@@ -679,6 +633,41 @@ export default function App() {
                   </div>
                 </section>
               </div>
+
+              {/* Environment & World Resources */}
+              <section className="panel">
+                <h2>World Resources &amp; Recent Natural Disasters</h2>
+                {selectedWorld.map_metadata && (
+                  <div className="metrics-row" style={{ marginBottom: 14 }}>
+                    {Object.entries(selectedWorld.map_metadata.resource_totals).map(
+                      ([resName, total]) => (
+                        <div key={resName} className="metric-card">
+                          <div className="metric-label">
+                            {resName.replace("_", " ")}
+                          </div>
+                          <div className="metric-value" style={{ fontSize: "1.02rem" }}>
+                            {Math.round(total).toLocaleString()}
+                          </div>
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
+                <div className="history-list" style={{ maxHeight: 200 }}>
+                  {selectedWorld.environment.recent_disasters.length === 0 ? (
+                    <p className="empty-state">No natural disasters recorded yet.</p>
+                  ) : (
+                    selectedWorld.environment.recent_disasters.map((d) => (
+                      <div key={d.id} className="history-entry">
+                        <div className="history-head">
+                          {d.disaster_type} &middot; Tick {d.tick} ({d.season})
+                        </div>
+                        <div className="history-event">{d.effects_summary}</div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </section>
             </>
           )}
         </main>

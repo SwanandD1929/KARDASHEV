@@ -1,5 +1,6 @@
 import type {
   Civilization,
+  CivilizationEvent,
   HealthResponse,
   SimulationClock,
   StepResponse,
@@ -75,4 +76,6 @@ export const api = {
     }),
   getHistory: (worldId: string, limit = 20) =>
     request<TickSnapshot[]>(`/worlds/${worldId}/history?limit=${limit}`),
+  getEvents: (worldId: string, limit = 30) =>
+    request<CivilizationEvent[]>(`/worlds/${worldId}/events?limit=${limit}`),
 };

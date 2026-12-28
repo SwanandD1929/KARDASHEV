@@ -23,6 +23,8 @@ export type ResourceType =
 
 export type Season = "Spring" | "Summer" | "Autumn" | "Winter";
 
+export type SurvivalStatus = "healthy" | "struggling" | "collapsed";
+
 export interface TileResource {
   quantity: number;
   max_quantity: number;
@@ -76,6 +78,18 @@ export interface DisasterEvent {
   validated: boolean;
 }
 
+export interface CivilizationEvent {
+  id: string;
+  tick: number;
+  year: number;
+  season: Season;
+  civilization_id: string;
+  civilization_name: string;
+  event_type: string;
+  severity: "info" | "warning" | "critical";
+  message: string;
+}
+
 export interface SimulationClock {
   tick: number;
   year: number;
@@ -100,8 +114,11 @@ export interface EnvironmentState {
 export interface Resources {
   food: number;
   water: number;
+  wood: number;
+  stone: number;
   materials: number;
   knowledge: number;
+  storage_capacity: number;
   energy_output_watts: number;
 }
 
@@ -113,7 +130,15 @@ export interface Population {
 }
 
 export interface AgentDecision {
-  action: "gather_food" | "harvest_energy" | "research" | "expand" | "conserve";
+  action:
+    | "gather_food"
+    | "collect_water"
+    | "gather_wood"
+    | "gather_stone"
+    | "harvest_energy"
+    | "research"
+    | "expand"
+    | "conserve";
   intensity: number;
   rationale: string;
 }
@@ -127,6 +152,12 @@ export interface Civilization {
   spawn_y: number | null;
   nearby_resources: Record<string, number>;
   is_alive: boolean;
+  survival_status: SurvivalStatus;
+  stability: number;
+  food_shortage_ticks: number;
+  water_shortage_ticks: number;
+  last_consumed: Record<string, number>;
+  last_gathered: Record<string, number>;
   era: string;
   tech_level: number;
   kardashev_score: number;
@@ -145,6 +176,14 @@ export interface CivilizationTickLog {
   accepted: boolean;
   note: string;
   population_after: number;
+  food_after: number;
+  water_after: number;
+  wood_after: number;
+  stone_after: number;
+  stability_after: number;
+  survival_status_after: SurvivalStatus;
+  gathered: Record<string, number>;
+  consumed: Record<string, number>;
   energy_watts_after: number;
   kardashev_score_after: number;
   era_after: string;
@@ -157,6 +196,7 @@ export interface TickSnapshot {
   season: Season;
   timestamp: string;
   events: CivilizationTickLog[];
+  civilization_events: CivilizationEvent[];
   disasters: DisasterEvent[];
 }
 

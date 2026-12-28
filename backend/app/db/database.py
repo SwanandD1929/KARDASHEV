@@ -23,7 +23,7 @@ from app.models.geography import (
     WorldMap,
     WorldMapMetadata,
 )
-from app.models.world import TickSnapshot, WorldState, WorldSummary
+from app.models.world import CivilizationEvent, TickSnapshot, WorldState, WorldSummary
 
 
 class Database:
@@ -141,10 +141,27 @@ class Database:
 
                 CREATE INDEX IF NOT EXISTS idx_disasters_world_tick
                     ON disaster_events(world_id, tick DESC);
+
+                CREATE TABLE IF NOT EXISTS civilization_events (
+                    id TEXT PRIMARY KEY,
+                    world_id TEXT NOT NULL,
+                    tick INTEGER NOT NULL,
+                    year INTEGER NOT NULL,
+                    season TEXT NOT NULL,
+                    civilization_id TEXT NOT NULL,
+                    civilization_name TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    FOREIGN KEY (world_id) REFERENCES worlds(id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_civ_events_world_tick
+                    ON civilization_events(world_id, tick DESC);
                 """
             )
 
-            # Safe non-breaking migrations for existing Milestone 1 SQLite databases.
+            # Safe non-breaking migrations for existing Milestone 1/2 SQLite databases.
             self._ensure_column(conn, "worlds", "width", "INTEGER NOT NULL DEFAULT 40")
             self._ensure_column(conn, "worlds", "height", "INTEGER NOT NULL DEFAULT 24")
             self._ensure_column(conn, "worlds", "ticks_per_season", "INTEGER NOT NULL DEFAULT 1")
@@ -155,6 +172,12 @@ class Database:
             self._ensure_column(conn, "worlds", "map_meta_json", "TEXT")
             self._ensure_column(conn, "tick_history", "season", "TEXT NOT NULL DEFAULT 'Spring'")
             self._ensure_column(conn, "tick_history", "disasters_json", "TEXT NOT NULL DEFAULT '[]'")
+            self._ensure_column(
+                conn,
+                "tick_history",
+                "civilization_events_json",
+                "TEXT NOT NULL DEFAULT '[]'",
+            )
 
     def save_world(
         self,
@@ -275,15 +298,19 @@ class Database:
                 events_json = json.dumps(
                     [event.model_dump(mode="json") for event in snapshot.events]
                 )
+                civ_events_json = json.dumps(
+                    [ev.model_dump(mode="json") for ev in snapshot.civilization_events]
+                )
                 disasters_json = json.dumps(
                     [d.model_dump(mode="json") for d in snapshot.disasters]
                 )
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO tick_history (
-                        world_id, tick, year, season, timestamp, events_json, disasters_json
+                        world_id, tick, year, season, timestamp,
+                        events_json, civilization_events_json, disasters_json
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         snapshot.world_id,
@@ -292,9 +319,32 @@ class Database:
                         snapshot.season.value,
                         snapshot.timestamp.isoformat(),
                         events_json,
+                        civ_events_json,
                         disasters_json,
                     ),
                 )
+                for ev in snapshot.civilization_events:
+                    conn.execute(
+                        """
+                        INSERT OR REPLACE INTO civilization_events (
+                            id, world_id, tick, year, season, civilization_id,
+                            civilization_name, event_type, severity, message
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            ev.id,
+                            world.id,
+                            ev.tick,
+                            ev.year,
+                            ev.season.value,
+                            ev.civilization_id,
+                            ev.civilization_name,
+                            ev.event_type.value,
+                            ev.severity,
+                            ev.message,
+                        ),
+                    )
                 for disaster in snapshot.disasters:
                     conn.execute(
                         """
@@ -320,10 +370,11 @@ class Database:
                     )
 
     def clear_world_history(self, world_id: str) -> None:
-        """Clear tick history and disaster events when resetting a world."""
+        """Clear tick history, civilization events, and disaster events when resetting a world."""
         with self._connect() as conn:
             conn.execute("DELETE FROM tick_history WHERE world_id = ?", (world_id,))
             conn.execute("DELETE FROM disaster_events WHERE world_id = ?", (world_id,))
+            conn.execute("DELETE FROM civilization_events WHERE world_id = ?", (world_id,))
 
     def list_worlds(self) -> list[WorldSummary]:
         with self._connect() as conn:
@@ -512,12 +563,53 @@ class Database:
             cursor = conn.execute("DELETE FROM worlds WHERE id = ?", (world_id,))
             return cursor.rowcount > 0
 
+    def get_civilization_events(
+        self,
+        world_id: str,
+        *,
+        limit: int = 40,
+        civilization_id: str | None = None,
+        event_type: str | None = None,
+    ) -> list[CivilizationEvent]:
+        safe_limit = max(1, min(limit, 500))
+        clauses = ["world_id = ?"]
+        params: list[object] = [world_id]
+        if civilization_id:
+            clauses.append("civilization_id = ?")
+            params.append(civilization_id)
+        if event_type:
+            clauses.append("event_type = ?")
+            params.append(event_type)
+        params.append(safe_limit)
+        sql = (
+            f"SELECT id, tick, year, season, civilization_id, civilization_name, "
+            f"event_type, severity, message FROM civilization_events "
+            f"WHERE {' AND '.join(clauses)} ORDER BY tick DESC, rowid DESC LIMIT ?"
+        )
+        with self._connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [
+            CivilizationEvent(
+                id=row["id"],
+                tick=row["tick"],
+                year=row["year"],
+                season=Season(row["season"]),
+                civilization_id=row["civilization_id"],
+                civilization_name=row["civilization_name"],
+                event_type=row["event_type"],
+                severity=row["severity"],
+                message=row["message"],
+            )
+            for row in rows
+        ]
+
     def get_history(self, world_id: str, limit: int = 50) -> list[TickSnapshot]:
         safe_limit = max(1, min(limit, 500))
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT world_id, tick, year, season, timestamp, events_json, disasters_json
+                SELECT world_id, tick, year, season, timestamp,
+                       events_json, civilization_events_json, disasters_json
                 FROM tick_history
                 WHERE world_id = ?
                 ORDER BY tick DESC
@@ -534,6 +626,7 @@ class Database:
                 season=Season(row["season"]),
                 timestamp=datetime.fromisoformat(row["timestamp"]),
                 events=json.loads(row["events_json"]),
+                civilization_events=json.loads(row["civilization_events_json"]),
                 disasters=json.loads(row["disasters_json"]),
             )
             for row in rows

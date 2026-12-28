@@ -1,4 +1,4 @@
-"""Civilization, era, Kardashev classification, and agent decision models."""
+"""Civilization, era, Kardashev classification, survival, and agent decision models."""
 
 from __future__ import annotations
 
@@ -27,8 +27,17 @@ class KardashevType(str, Enum):
     TYPE_III = "Type III"
 
 
+class SurvivalStatus(str, Enum):
+    HEALTHY = "healthy"
+    STRUGGLING = "struggling"
+    COLLAPSED = "collapsed"
+
+
 class AgentAction(str, Enum):
     GATHER_FOOD = "gather_food"
+    COLLECT_WATER = "collect_water"
+    GATHER_WOOD = "gather_wood"
+    GATHER_STONE = "gather_stone"
     HARVEST_ENERGY = "harvest_energy"
     RESEARCH = "research"
     EXPAND = "expand"
@@ -54,6 +63,12 @@ class Civilization(BaseModel):
     spawn_y: int | None = Field(default=None, ge=0)
     nearby_resources: dict[str, float] = Field(default_factory=dict)
     is_alive: bool = True
+    survival_status: SurvivalStatus = SurvivalStatus.HEALTHY
+    stability: float = Field(default=0.85, ge=0.0, le=1.0)
+    food_shortage_ticks: int = Field(default=0, ge=0)
+    water_shortage_ticks: int = Field(default=0, ge=0)
+    last_consumed: dict[str, float] = Field(default_factory=dict)
+    last_gathered: dict[str, float] = Field(default_factory=dict)
     era: Era = Era.STONE_AGE
     tech_level: int = Field(default=1, ge=0)
     kardashev_score: float = Field(default=0.2, ge=0.0)
@@ -73,6 +88,8 @@ class CivilizationCreateRequest(BaseModel):
     initial_population: int = Field(default=100, ge=10, le=100_000_000)
     initial_food: float = Field(default=120.0, ge=10.0)
     initial_water: float = Field(default=120.0, ge=10.0)
+    initial_wood: float = Field(default=40.0, ge=0.0)
+    initial_stone: float = Field(default=30.0, ge=0.0)
     initial_materials: float = Field(default=80.0, ge=0.0)
     initial_energy_watts: float = Field(default=1.0e8, gt=0.0)
     spawn_x: int | None = Field(default=None, ge=0)

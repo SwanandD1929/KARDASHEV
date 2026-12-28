@@ -7,7 +7,7 @@ import random
 
 from app.models.civilization import AgentAction, AgentDecision
 from app.models.geography import WorldMap
-from app.models.world import TickSnapshot, WorldState, utc_now
+from app.models.world import CivilizationEvent, TickSnapshot, WorldState, utc_now
 from app.simulation.civilization_manager import CivilizationManager
 from app.simulation.environment import EnvironmentEngine, compute_season
 from app.simulation.world_generator import WorldGenerator
@@ -51,7 +51,15 @@ class SimulationEngine:
         decisions: dict[str, AgentDecision] | None = None,
         world_map: WorldMap | None = None,
     ) -> tuple[WorldState, TickSnapshot]:
-        """Advance the world by exactly one tick without mutating the input model."""
+        """Advance the world by exactly one tick without mutating the input WorldState.
+
+        Tick lifecycle:
+          1. Update simulation clock (tick, year, season).
+          2. Update environment, regenerate renewable resources, emit disasters.
+          3. Validate and execute each civilization's proposed decision against shared map.
+          4. Consume food/water, update population and stability.
+          5. Record structured civilization events and tick snapshot.
+        """
         next_world = world.model_copy(deep=True)
         next_world.tick += 1
         next_world.year += next_world.years_per_tick
@@ -63,7 +71,7 @@ class SimulationEngine:
         next_world.clock.years_per_tick = next_world.years_per_tick
         next_world.updated_at = utc_now()
 
-        # Advance planetary environment, seasonal modifiers, and validated disasters.
+        # Advance planetary environment, seasonal modifiers, regen, and validated disasters.
         next_env, disasters = self._env_engine.advance_environment(
             seed=next_world.seed,
             tick=next_world.tick,
@@ -75,9 +83,16 @@ class SimulationEngine:
         )
         next_world.environment = next_env
 
-        provided = decisions or {}
-        events = []
+        exposed_civ_names = {
+            name for d in disasters for name in d.affected_civilizations
+        }
 
+        provided = decisions or {}
+        logs = []
+        civ_events: list[CivilizationEvent] = []
+
+        # Process civilizations in deterministic order against the shared world_map
+        # so overlapping settlements cannot double-exploit depleted tiles.
         for civ in next_world.civilizations:
             decision = provided.get(
                 civ.id,
@@ -88,20 +103,27 @@ class SimulationEngine:
                 ),
             )
             rng = derive_rng(next_world.seed, next_world.tick, civ.id)
-            log_entry = self._civ_manager.apply_tick(
+            log_entry, emitted = self._civ_manager.apply_tick(
                 civ,
                 decision,
                 rng,
+                tick=next_world.tick,
+                year=next_world.year,
+                season=next_season,
                 rainfall_multiplier=next_env.seasonal_rainfall_multiplier,
+                world_map=world_map,
+                disaster_exposed=civ.name in exposed_civ_names,
             )
-            events.append(log_entry)
+            logs.append(log_entry)
+            civ_events.extend(emitted)
 
         snapshot = TickSnapshot(
             world_id=next_world.id,
             tick=next_world.tick,
             year=next_world.year,
             season=next_season,
-            events=events,
+            events=logs,
+            civilization_events=civ_events,
             disasters=disasters,
         )
         return next_world, snapshot

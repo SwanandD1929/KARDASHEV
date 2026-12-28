@@ -7,6 +7,7 @@ from app.models.civilization import (
     CivilizationCreateRequest,
     Era,
     KardashevType,
+    SurvivalStatus,
 )
 from app.models.environment import (
     ClimateZone,
@@ -28,6 +29,8 @@ from app.models.geography import (
 from app.models.resources import Population, Resources
 from app.models.world import (
     DEFAULT_CIVILIZATION_NAMES,
+    CivilizationEvent,
+    CivilizationEventType,
     CivilizationTickLog,
     TickSnapshot,
     WorldCreateRequest,
@@ -41,6 +44,8 @@ __all__ = [
     "AgentDecision",
     "Civilization",
     "CivilizationCreateRequest",
+    "CivilizationEvent",
+    "CivilizationEventType",
     "CivilizationTickLog",
     "ClimateZone",
     "ClockUpdateRequest",
@@ -55,6 +60,7 @@ __all__ = [
     "Resources",
     "Season",
     "SimulationClock",
+    "SurvivalStatus",
     "TerrainType",
     "Tile",
     "TileResource",

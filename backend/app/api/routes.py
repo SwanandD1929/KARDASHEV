@@ -11,6 +11,7 @@ from app.models.environment import ClockUpdateRequest, Season, SimulationClock
 from app.models.geography import Tile, WorldMap
 from app.models.world import (
     DEFAULT_CIVILIZATION_NAMES,
+    CivilizationEvent,
     TickSnapshot,
     WorldCreateRequest,
     WorldState,
@@ -124,7 +125,7 @@ def health_check() -> dict[str, str]:
     return {
         "status": "ok",
         "project": "KARDASHEV",
-        "milestone": "world-engine-v0.2.0",
+        "milestone": "survival-economy-v0.3.0",
     }
 
 
@@ -339,6 +340,12 @@ def step_world(
             for civ in world.civilizations
         }
         world, snapshot = engine.step(world, decisions, world_map=world_map)
+        if world_map is not None:
+            totals: dict[str, float] = {}
+            for tile in world_map.tiles:
+                for res_type, deposit in tile.resources.items():
+                    totals[res_type.value] = totals.get(res_type.value, 0.0) + deposit.quantity
+            world_map.resource_totals = {k: round(v, 1) for k, v in sorted(totals.items())}
         db.save_world(world, snapshot=snapshot, world_map=world_map)
         snapshots.append(snapshot)
 
@@ -346,6 +353,26 @@ def step_world(
         "world": world,
         "snapshots": snapshots,
     }
+
+
+@router.get("/worlds/{world_id}/events", response_model=list[CivilizationEvent])
+def get_world_events(
+    world_id: str,
+    request: Request,
+    limit: int = Query(default=40, ge=1, le=500),
+    civilization_id: str | None = Query(default=None),
+    event_type: str | None = Query(default=None),
+) -> list[CivilizationEvent]:
+    """Return recent civilization economy and survival events (newest first)."""
+    db = _get_db(request)
+    if db.get_world(world_id) is None:
+        raise HTTPException(status_code=404, detail=f"World '{world_id}' not found.")
+    return db.get_civilization_events(
+        world_id,
+        limit=limit,
+        civilization_id=civilization_id,
+        event_type=event_type,
+    )
 
 
 @router.get("/worlds/{world_id}/history", response_model=list[TickSnapshot])
